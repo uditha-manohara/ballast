@@ -1,0 +1,17 @@
+{
+  "name": "ballast",
+  "version": "0.1.0",
+  "description": "Ballast: deadline-aware adaptive concurrency control that stays fast under changing load.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Uditha Manohara Prasad",
+  "scripts": {
+    "test": "node --test",
+    "experiments": "node scripts/run-experiments.js",
+    "demo": "node scripts/demo.js",
+    "check": "node --check src/ballast.js && node --check src/experiments.js && node --check src/tables.js && node --check src/server.js && node --check scripts/run-experiments.js && node --check scripts/demo.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

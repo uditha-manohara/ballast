@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ballast — Keep the deadline steady</title>
+  <meta name="description" content="Ballast is a deadline-aware concurrency limiter. It probes below the guard band, holds inside it, and cuts only when lateness is broad.">
+  <meta name="theme-color" content="#071823">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="Ballast load lab, back to top">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+          <path d="M2 15c3.5-3.6 6.5-3.6 10 0s6.5 3.6 10 0 3.5-2.4 4-2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="14" cy="22" r="3" fill="currentColor"/>
+        </svg>
+      </span>
+      <span class="brand-name">BALLAST</span>
+      <span class="brand-tag">load lab</span>
+    </a>
+    <nav class="topnav" aria-label="Main navigation">
+      <a href="#idea">Idea</a>
+      <a href="#lab">Lab</a>
+      <a href="#results">Results</a>
+      <a href="https://github.com/uditha-manohara/ballast/blob/main/PAPER.md" target="_blank" rel="noopener">Paper ↗</a>
+      <a href="https://github.com/uditha-manohara/ballast" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow">Independent systems prototype · 2026</p>
+        <h1>Keep the deadline <em>steady.</em></h1>
+        <p class="lede">Ballast is a small concurrency limiter for services. It reads one signal — the share of requests that finish late — and sets how many requests may run at once. No per-service tuning.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#lab">Try the load lab</a>
+          <a class="btn ghost" href="#results">See the evidence</a>
+        </div>
+        <div class="hero-stats" id="hero-stats" aria-label="Headline results">
+          <div class="stat">
+            <span class="stat-num" id="hero-num-1">86.1%</span>
+            <span class="stat-label">mean on-time across six workloads</span>
+            <span class="stat-note" id="hero-note-1">Vegas 80.8% · AIMD 76.4%</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num" id="hero-num-2">87.7%</span>
+            <span class="stat-label">on-time under heavy-tailed service</span>
+            <span class="stat-note" id="hero-note-2">AIMD collapses to 35.4%</span>
+          </div>
+          <div class="stat">
+            <span class="stat-num" id="hero-num-3">78.1%</span>
+            <span class="stat-label">on-time through a capacity dip</span>
+            <span class="stat-note" id="hero-note-3">best fixed limit 67.1%</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="hero-visual" aria-label="Ballast control rule card">
+        <div class="rule-card">
+          <div class="rule-head">
+            <span>CONTROL RULE</span>
+            <span class="dot-live">● EVERY 250 MS</span>
+          </div>
+
+          <div class="zone-gauge" aria-hidden="true">
+            <div class="zone zone-clean"><span>probe</span></div>
+            <div class="zone zone-guard"><span>hold</span></div>
+            <div class="zone zone-late"><span>cut</span></div>
+            <div class="gauge-mark" style="left: 56%"><b>0.8D</b></div>
+            <div class="gauge-mark" style="left: 70%"><b>D</b></div>
+          </div>
+          <p class="gauge-caption">Where the window's p90 latency sits, relative to the request deadline D.</p>
+
+          <div class="rule-rows">
+            <div class="rule-row clean">
+              <span class="row-key">p90 ≤ 0.8D</span>
+              <span class="row-action">limit + 1</span>
+            </div>
+            <div class="rule-row guard">
+              <span class="row-key">0.8D &lt; p90 ≤ D</span>
+              <span class="row-action">hold</span>
+            </div>
+            <div class="rule-row late">
+              <span class="row-key">&gt; 20% late</span>
+              <span class="row-action">limit × D / p90</span>
+            </div>
+          </div>
+
+          <div class="rule-foot">one integer limit · one deadline · zero dependencies</div>
+        </div>
+      </aside>
+    </section>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <div class="ticker-group">
+          <span>DEADLINE-AWARE</span><span>ONE INTEGER LIMIT</span><span>6 WORKLOADS</span><span>816 SIMULATIONS</span><span>ZERO DEPENDENCIES</span><span>REPRODUCIBLE</span>
+        </div>
+        <div class="ticker-group">
+          <span>DEADLINE-AWARE</span><span>ONE INTEGER LIMIT</span><span>6 WORKLOADS</span><span>816 SIMULATIONS</span><span>ZERO DEPENDENCIES</span><span>REPRODUCIBLE</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="section idea" id="idea">
+      <div class="idea-grid">
+        <div class="idea-copy">
+          <p class="eyebrow">The idea</p>
+          <h2>Latency has a budget. <em>Spend it slowly.</em></h2>
+          <p class="idea-lede">A service gets slower when too many requests are in flight. A fixed limit works until capacity changes. Ballast moves the limit with the load, using the request deadline as its target.</p>
+          <p>Most limiters compare latency with its own past. Ballast asks a simpler question: does the slow tail of this window still fit inside the deadline? If there is plenty of room, it tries one more request. If the room is almost gone, it holds. If too many requests are late, it cuts.</p>
+          <div class="formula" aria-label="Ballast cut rule formula">
+            <span class="formula-label">cut rule</span>
+            <span class="formula-math">late share &gt; 0.20 ⇒ L ← max(1, ⌊L · clamp(D / p90, 0.5, 0.9)⌋)</span>
+          </div>
+          <div class="callout">
+            <strong>What is new here?</strong> TCP Vegas, Netflix's concurrency-limits (Vegas, Gradient2, AIMD) and Little's law are prior art. Ballast's contribution is a deadline-zone rule, a late-rate deadband that stops collapse under heavy tails, and a small open benchmark. The paper states the limits plainly.
+          </div>
+        </div>
+        <ol class="rule-list">
+          <li>
+            <span class="rule-num">01</span>
+            <div>
+              <h3>Probe only below the guard band.</h3>
+              <p>If the window's 90th-percentile latency is below 80% of the deadline, the service has room. Ballast adds one to the limit and checks again.</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-num">02</span>
+            <div>
+              <h3>Hold inside the guard band.</h3>
+              <p>Between 80% and 100% of the deadline there is room for a queue, but no room to grow. Ballast holds the limit steady.</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-num">03</span>
+            <div>
+              <h3>Cut on broad lateness, not one slow request.</h3>
+              <p>When more than one in five completions is late, Ballast cuts the limit in proportion to how far the tail is over. A narrow late tail from slow requests does not trigger a collapse.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section lab" id="lab">
+      <div class="section-head">
+        <p class="eyebrow">Interactive load lab</p>
+        <h2>Turn the load. Watch the limit.</h2>
+        <p>Each run simulates 60 seconds at 1 ms resolution for two controllers on one seed. It uses the same <code>simulate()</code> and controller classes as the benchmark. Nothing leaves this page.</p>
+      </div>
+
+      <article class="panel lab-panel" aria-labelledby="lab-run-title">
+        <div class="lab-controls">
+          <div class="control-block">
+            <span class="control-label" id="scenario-label">Workload</span>
+            <div class="scenario-tabs" id="scenario-tabs" role="group" aria-labelledby="scenario-label"></div>
+          </div>
+          <div class="control-row">
+            <label class="field" for="baseline">
+              <span>Compare against</span>
+              <select id="baseline"></select>
+            </label>
+            <label class="field seed-field" for="seed">
+              <span>Seed</span>
+              <input id="seed" type="number" min="1" max="99999" step="1" value="11" inputmode="numeric">
+            </label>
+            <div class="control-actions">
+              <button class="btn small ghost" id="new-seed" type="button">New seed</button>
+              <button class="btn small primary" id="run-lab" type="button">Run simulation</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="scenario-strip" aria-live="polite">
+          <div>
+            <h3 id="lab-run-title">Capacity dip</h3>
+            <p id="lab-desc">Capacity drops from 8 to 3 workers for 20 seconds, then recovers. Offered load stays at 170 req/s. The controller must cut fast and recover fast.</p>
+          </div>
+          <div class="scenario-meta" id="lab-meta"></div>
+        </div>
+
+        <div class="score-row">
+          <div class="score-card ballast">
+            <div class="score-top">
+              <span class="score-name">BALLAST</span>
+              <span class="score-chip">deadline zones</span>
+            </div>
+            <span class="score-value" id="ballast-on-time">–</span>
+            <span class="score-sub" id="ballast-sub">on-time requests</span>
+            <span class="score-bar" aria-hidden="true"><i id="ballast-bar"></i></span>
+            <div class="score-foot">
+              <span id="ballast-late">late –</span>
+              <span id="ballast-rej">rejected –</span>
+            </div>
+          </div>
+          <div class="score-card baseline">
+            <div class="score-top">
+              <span class="score-name" id="base-name">VEGAS</span>
+              <span class="score-chip" id="base-chip">latency ratio</span>
+            </div>
+            <span class="score-value" id="base-on-time">–</span>
+            <span class="score-sub" id="base-sub">on-time requests</span>
+            <span class="score-bar" aria-hidden="true"><i id="base-bar"></i></span>
+            <div class="score-foot">
+              <span id="base-late">late –</span>
+              <span id="base-rej">rejected –</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lab-charts">
+          <figure class="chart-card">
+            <figcaption>
+              <span class="chart-title">Limit over time</span>
+              <span class="chart-sub">Concurrency limit and server workers · 500 ms buckets</span>
+            </figcaption>
+            <div class="legend" id="legend-limits" aria-hidden="true"></div>
+            <div class="chart" id="chart-limits"></div>
+          </figure>
+
+          <figure class="chart-card">
+            <figcaption>
+              <span class="chart-title">Tail latency vs deadline</span>
+              <span class="chart-sub">p90 latency per bucket · clean band below 0.8D, guard band up to D</span>
+            </figcaption>
+            <div class="legend" id="legend-latency" aria-hidden="true"></div>
+            <div class="chart" id="chart-latency"></div>
+          </figure>
+
+          <figure class="chart-card wide">
+            <figcaption>
+              <span class="chart-title">Outcome mix</span>
+              <span class="chart-sub">Share of all arrivals in this run</span>
+            </figcaption>
+            <div class="legend" id="legend-outcome" aria-hidden="true"></div>
+            <div class="chart" id="chart-outcome"></div>
+          </figure>
+        </div>
+
+        <div class="lab-status" id="lab-status" role="status">Running the simulation…</div>
+      </article>
+
+      <p class="lab-note">The lab uses one seed at a time. The benchmark averages eight seeds for each number. Both sides use the same event stream for the chosen seed. <a href="#results">See the full results ↓</a></p>
+    </section>
+
+    <section class="section results" id="results">
+      <div class="section-head">
+        <p class="eyebrow">Reproducible evidence</p>
+        <h2>Steady when it can. Fast when it must.</h2>
+        <p>Six workloads, twelve controllers, a 120 ms deadline, and 8 seeds for each point. “On-time” means the request finished within its deadline. Every number comes from <code>npm run experiments</code> and is stored in <code>results/results.json</code>.</p>
+      </div>
+
+      <div class="chart-grid">
+        <figure class="chart-card wide">
+          <figcaption>
+            <span class="chart-title">Mean on-time rate across six workloads</span>
+            <span class="chart-sub">Higher is better · mean of 8 seeds per workload</span>
+          </figcaption>
+          <div class="chart" id="chart-mean"></div>
+        </figure>
+
+        <figure class="chart-card">
+          <figcaption>
+            <span class="chart-title">On-time rate by workload</span>
+            <span class="chart-sub">Per-scenario percentage · darker is lower</span>
+          </figcaption>
+          <div class="heatmap-wrap" id="chart-heatmap"></div>
+        </figure>
+
+        <figure class="chart-card">
+          <figcaption>
+            <span class="chart-title">Ablation: which rule matters?</span>
+            <span class="chart-sub">Mean on-time rate across six workloads</span>
+          </figcaption>
+          <div class="chart" id="chart-ablation"></div>
+        </figure>
+
+        <aside class="notes-card" aria-label="Reading the results">
+          <div>
+            <p class="mono">READING THE RESULTS</p>
+            <h3>What the benchmark says</h3>
+            <ul>
+              <li>Ballast has the highest mean on-time rate: 86.1%, against 80.8% for Vegas, 76.4% for AIMD, 72.2% for Gradient2, and 83.7% for the best fixed limit chosen per workload in hindsight.</li>
+              <li>On heavy-tailed service, the late-rate deadband is the difference between working and collapsing: 87.7% with it, 29.4% without it. AIMD falls to 35.4% because timeouts keep cutting its limit.</li>
+              <li>Ballast is not first everywhere. On steady load, quiet-then-surge, and heavy-tailed service, a well-chosen fixed limit or AIMD is 0.3 to 1.5 points ahead. On the capacity dip and fast flapping, Ballast leads by 7 to 11 points.</li>
+              <li>Limits: this is a simulator, not a live service. Every request has the same deadline. The baselines are simplified adaptations to 250 ms windows. The paper lists these limits in full.</li>
+            </ul>
+            <p class="notes-links">
+              <a href="https://github.com/uditha-manohara/ballast/blob/main/PAPER.md" target="_blank" rel="noopener">Read the paper ↗</a>
+              <a href="/results/tables.md" target="_blank" rel="noopener">All result tables ↗</a>
+            </p>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="22" height="22" aria-hidden="true">
+          <path d="M2 15c3.5-3.6 6.5-3.6 10 0s6.5 3.6 10 0 3.5-2.4 4-2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+          <circle cx="14" cy="22" r="3" fill="currentColor"/>
+        </svg>
+      </span>
+      <strong>BALLAST</strong>
+      <span>deadline-aware concurrency control</span>
+    </div>
+    <p>Independent research prototype. Not peer reviewed. Built by Uditha Manohara Prasad. Code and paper are MIT licensed.</p>
+    <nav class="footer-links" aria-label="Project links">
+      <a href="https://github.com/uditha-manohara/ballast/blob/main/PAPER.md" target="_blank" rel="noopener">Paper</a>
+      <a href="https://github.com/uditha-manohara/ballast/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="/results/tables.md" target="_blank" rel="noopener">All results</a>
+      <a href="https://github.com/uditha-manohara/ballast" target="_blank" rel="noopener">Source</a>
+    </nav>
+  </footer>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

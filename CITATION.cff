@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use Ballast or its benchmark, please cite it as below."
+type: software
+title: "Ballast: Deadline-Aware Adaptive Concurrency Control with a Late-Rate Deadband"
+version: 0.1.0
+date-released: "2026-12-22"
+license: MIT
+authors:
+  - family-names: "Prasad"
+    given-names: "Uditha Manohara"
+    alias: "uditha-manohara"
+repository-code: "https://github.com/uditha-manohara/ballast"
+abstract: >-
+  Ballast is a concurrency limiter that uses the request deadline as its
+  control target. It probes below a guard band, holds inside the guard band,
+  and cuts proportionally when more than 20% of completions are late. The
+  late-rate deadband stops the controller from collapsing when a heavy
+  service-time tail makes some lateness unavoidable. The release includes a
+  deterministic simulator, six workloads, an eight-seed benchmark, a paper,
+  tests, and a browser lab.
+keywords:
+  - concurrency control
+  - adaptive concurrency limits
+  - deadline
+  - tail latency
+  - load shedding
+  - queueing
