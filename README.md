@@ -111,7 +111,7 @@ Workloads: steady load, capacity dip, service slowdown, quiet then surge, heavy-
 - Workload configuration, Ballast's advantage on the capacity dip, the heavy-tail deadband effect, and the baseline comparison.
 - Experiment structure, determinism, and Markdown table generation.
 
-The unit tests take milliseconds; the experiment tests run the full benchmark once (one seed) and finish in a few seconds.
+The unit tests take milliseconds; the experiment tests run the full benchmark once (one seed) and finish in about 10 seconds.
 
 ## Limitations
 
